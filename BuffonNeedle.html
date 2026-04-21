@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buffon's Needle - Fast Simulation (up to 100 Million)</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            text-align: center; 
+            background: #f0f0f0; 
+            margin: 0; 
+            padding: 20px; 
+        }
+        canvas { 
+            border: 2px solid #333; 
+            background: #fff; 
+            box-shadow: 0 0 10px rgba(0,0,0,0.2); 
+        }
+        .controls { 
+            margin: 20px auto; 
+            max-width: 720px; 
+        }
+        button { 
+            padding: 12px 24px; 
+            font-size: 18px; 
+            margin: 6px; 
+        }
+        input { 
+            padding: 10px; 
+            font-size: 16px; 
+            width: 160px; 
+        }
+        .results { 
+            font-size: 24px; 
+            margin: 25px; 
+            line-height: 1.8; 
+            font-weight: bold; 
+        }
+        .info { 
+            font-size: 15px; 
+            color: #444; 
+            max-width: 700px; 
+            margin: 20px auto; 
+        }
+    </style>
+</head>
+<body>
+    <h1>Buffon's Needle Simulation</h1>
+    <p>Drop up to 100 million needles and watch π appear!</p>
+
+    <canvas id="canvas" width="800" height="400"></canvas>
+
+    <div class="controls">
+        <button onclick="runBatch(100)">100</button>
+        <button onclick="runBatch(1000)">1,000</button>
+        <button onclick="runBatch(10000)">10,000</button>
+        <button onclick="runBatch(100000)">100,000</button>
+        <button onclick="runBatch(1000000)">1 Million</button>
+        <button onclick="runBatch(10000000)">10 Million</button>
+        <button onclick="runBatch(100000000)">100 Million</button>
+        
+        <br><br>
+        <label>Custom needles: 
+            <input type="number" id="customN" value="10000000" min="1" max="1000000000">
+        </label>
+        <button onclick="runCustom()">Run Custom</button>
+        <button onclick="resetSimulation()">Reset</button>
+    </div>
+
+    <div class="results">
+        Dropped: <span id="total">0</span><br>
+        Crosses: <span id="crosses">0</span><br>
+        Estimated π: <span id="pi">—</span><br>
+        Error: <span id="error">—</span>
+    </div>
+
+    <div class="info">
+        Needle length = 40 px | Line spacing = 80 px (l = t/2)<br>
+        Large batches run fast using math only.
+    </div>
+
+    <script>
+        // All functions defined BEFORE they are called
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const WIDTH = canvas.width;
+        const HEIGHT = canvas.height;
+
+        const LINE_SPACING = 80;
+        const NEEDLE_LENGTH = 40;
+
+        let totalDrops = 0;
+        let totalCrosses = 0;
+
+        function drawLines() {
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 3;
+            for (let y = LINE_SPACING / 2; y < HEIGHT; y += LINE_SPACING) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(WIDTH, y);
+                ctx.stroke();
+            }
+        }
+
+        function drawSampleNeedles(count = 120) {
+            ctx.clearRect(0, 0, WIDTH, HEIGHT);
+            drawLines();
+
+            for (let i = 0; i < count; i++) {
+                const x = Math.random() * WIDTH;
+                const y = Math.random() * HEIGHT;
+                const angle = Math.random() * Math.PI * 2;
+
+                const distToLine = Math.min(
+                    Math.abs(y % LINE_SPACING),
+                    LINE_SPACING - Math.abs(y % LINE_SPACING)
+                );
+
+                const projection = (NEEDLE_LENGTH / 2) * Math.abs(Math.sin(angle));
+                const crosses = distToLine <= projection;
+
+                ctx.strokeStyle = crosses ? '#d32f2f' : '#1976d2';
+                ctx.lineWidth = 2.5;
+
+                const half = NEEDLE_LENGTH / 2;
+                const x1 = x - half * Math.cos(angle);
+                const y1 = y - half * Math.sin(angle);
+                const x2 = x + half * Math.cos(angle);
+                const y2 = y + half * Math.sin(angle);
+
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+        }
+
+        // Fast Monte Carlo (used for large numbers)
+        function simulateFast(n) {
+            let crosses = 0;
+            const halfL = NEEDLE_LENGTH / 2;
+            const halfT = LINE_SPACING / 2;
+
+            for (let i = 0; i < n; i++) {
+                const x = Math.random() * halfT;
+                const theta = Math.random() * (Math.PI / 2);
+                if (x <= halfL * Math.sin(theta)) {
+                    crosses++;
+                }
+            }
+            return crosses;
+        }
+
+        function runBatch(n) {
+            const crossesThisBatch = simulateFast(n);
+            totalDrops += n;
+            totalCrosses += crossesThisBatch;
+            updateDisplay();
+            drawSampleNeedles();   // refresh visual preview
+        }
+
+        function runCustom() {
+            let n = parseInt(document.getElementById('customN').value) || 10000;
+            if (n < 1) n = 100;
+            if (n > 1000000000) n = 1000000000;
+            runBatch(n);
+        }
+
+        function updateDisplay() {
+            document.getElementById('total').textContent = totalDrops.toLocaleString();
+            document.getElementById('crosses').textContent = totalCrosses.toLocaleString();
+
+            let piEst = totalCrosses > 0 
+                ? (2 * NEEDLE_LENGTH * totalDrops) / (LINE_SPACING * totalCrosses) 
+                : 0;
+
+            document.getElementById('pi').textContent = piEst.toFixed(6);
+            document.getElementById('error').textContent = Math.abs(piEst - Math.PI).toFixed(6);
+        }
+
+        function resetSimulation() {
+            totalDrops = 0;
+            totalCrosses = 0;
+            ctx.clearRect(0, 0, WIDTH, HEIGHT);
+            drawLines();
+            drawSampleNeedles();
+            updateDisplay();
+        }
+
+        // Start the page
+        window.onload = function() {
+            drawLines();
+            drawSampleNeedles();
+            updateDisplay();
+        };
+    </script>
+</body>
+</html>
